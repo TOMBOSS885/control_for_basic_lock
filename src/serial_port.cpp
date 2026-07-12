@@ -15,12 +15,13 @@ namespace {
 std::string narrow(const wchar_t* value) {
     if (!value || !*value) return {};
     const int size = WideCharToMultiByte(CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
-    std::string result(static_cast<std::size_t>(std::max(0, size - 1)), '\0');
+    std::string result(static_cast<std::size_t>(std::max(0, size)), '\0');
     if (size > 1) WideCharToMultiByte(CP_UTF8, 0, value, -1, result.data(), size, nullptr, nullptr);
+    if (!result.empty() && result.back() == '\0') result.pop_back();
     return result;
 }
 
-std::string windowsError(const char* prefix) {
+std::string windowsError(const std::string& prefix) {
     return std::string(prefix) + " (Windows error " + std::to_string(GetLastError()) + ")";
 }
 
@@ -119,9 +120,12 @@ bool SerialPort::open(const std::string& port, unsigned long baud, LineHandler o
 }
 
 void SerialPort::close() {
-    if (!running_.exchange(false)) return;
+    running_.store(false);
     HANDLE handle = static_cast<HANDLE>(handle_);
-    CancelIoEx(handle, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        if (thread_.joinable()) thread_.join();
+        return;
+    }
     if (thread_.joinable()) thread_.join();
     CloseHandle(handle);
     handle_ = INVALID_HANDLE_VALUE;
@@ -159,4 +163,3 @@ void SerialPort::readLoop() {
 }
 
 } // namespace smart
-

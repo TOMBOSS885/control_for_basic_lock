@@ -7,6 +7,10 @@ using namespace smart;
 
 int main() {
     DeviceState state;
+    auto prompt = parseProtocolLine("NIGHT MODE, OBJECT DETECTED.", state);
+    assert(prompt.recognized && !prompt.statusReport);
+    assert(prompt.state.auth == AuthState::Waiting && prompt.state.object == ObjectState::Present);
+
     auto parsed = parseProtocolLine("DAY MODE, OBJECT DETECTED, DISTANCE = 236 mm, LIGHT ADC = 3012", state);
     assert(parsed.recognized && parsed.statusReport);
     assert(parsed.state.ambient == AmbientMode::Day && parsed.state.object == ObjectState::Present);

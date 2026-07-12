@@ -1,0 +1,14 @@
+# Build outputs
+/build/
+/out/
+
+# Visual Studio workspace cache
+/.vs/
+
+# Local editor settings
+/.vscode/
+
+# Local compiler artifacts
+*.obj
+*.pdb
+*.ilk

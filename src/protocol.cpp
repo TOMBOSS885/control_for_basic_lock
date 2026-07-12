@@ -34,6 +34,15 @@ ParseResult parseProtocolLine(const std::string& rawLine, const DeviceState& pre
     const std::string line = trim(rawLine);
     if (line.empty()) return result;
 
+    if (line == "NIGHT MODE, OBJECT DETECTED.") {
+        result.recognized = true;
+        result.state.ambient = AmbientMode::Night;
+        result.state.object = ObjectState::Present;
+        result.state.auth = AuthState::Waiting;
+        result.state.eventText = line;
+        return result;
+    }
+
     const bool day = line.rfind("DAY MODE", 0) == 0;
     const bool night = line.rfind("NIGHT MODE", 0) == 0;
     if (day || night) {
@@ -71,7 +80,7 @@ ParseResult parseProtocolLine(const std::string& rawLine, const DeviceState& pre
     static const char* knownEvents[] = {
         "SMART SYSTEM STARTED.", "ENTER PASSWORD AND PRESS ENTER OR #.",
         "PASSWORD CORRECT.", "PASSWORD ERROR.", "ONE ATTEMPT REMAINS.",
-        "PASSWORD ERROR TWICE.", "ACCESS GRANTED.", "ALARM ACTIVE."
+        "PASSWORD ERROR TWICE.", "ACCESS GRANTED.", "ALARM ACTIVE.", "ENTER PASSWORD AGAIN."
     };
     for (const char* event : knownEvents) {
         if (line == event) {
@@ -82,15 +91,7 @@ ParseResult parseProtocolLine(const std::string& rawLine, const DeviceState& pre
             return result;
         }
     }
-    if (line == "NIGHT MODE, OBJECT DETECTED.") {
-        result.recognized = true;
-        result.state.ambient = AmbientMode::Night;
-        result.state.object = ObjectState::Present;
-        result.state.auth = AuthState::Waiting;
-        result.state.eventText = line;
-    }
     return result;
 }
 
 } // namespace smart
-
