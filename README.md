@@ -42,6 +42,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 程序生成在 `build\Release\smart_bluetooth.exe`，资源会自动复制到同目录的 `assets`。
 
+程序图标 PNG 和 Font Awesome 控件图标字体已经嵌入 EXE。可以只复制 `smart_bluetooth.exe` 到桌面或其他目录运行，不需要同时复制 `assets` 文件夹。首次运行会自动在 `%LOCALAPPDATA%\SmartBluetoothConsole` 下建立资源缓存。
+
 ## 联调顺序
 
 1. 给单片机下载当前 `main.c`，确认蓝牙模块与 UARTLite 使用相同波特率。

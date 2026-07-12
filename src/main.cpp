@@ -2,6 +2,7 @@
 #include <GLFW/glfw3.h>
 
 #include "protocol.h"
+#include "resource.h"
 #include "serial_port.h"
 
 #include <algorithm>
@@ -9,6 +10,8 @@
 #include <chrono>
 #include <ctime>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <memory>
 #include <mutex>
@@ -17,6 +20,45 @@
 namespace {
 
 using Clock = std::chrono::steady_clock;
+
+std::string embeddedIconPath;
+std::string embeddedIconFontPath;
+
+bool extractResource(int resourceId, const std::filesystem::path& destination) {
+    HRSRC resource = FindResourceW(nullptr, MAKEINTRESOURCEW(resourceId), RT_RCDATA);
+    if (resource == nullptr) return false;
+    HGLOBAL loaded = LoadResource(nullptr, resource);
+    const DWORD size = SizeofResource(nullptr, resource);
+    const void* data = loaded != nullptr ? LockResource(loaded) : nullptr;
+    if (data == nullptr || size == 0) return false;
+
+    std::error_code error;
+    std::filesystem::create_directories(destination.parent_path(), error);
+    if (error) return false;
+    std::ofstream output(destination, std::ios::binary | std::ios::trunc);
+    if (!output) return false;
+    output.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+    return output.good();
+}
+
+void prepareEmbeddedAssets() {
+    wchar_t localAppData[32768]{};
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData,
+                                                  static_cast<DWORD>(std::size(localAppData)));
+    std::filesystem::path root;
+    if (length > 0 && length < std::size(localAppData)) {
+        root = std::filesystem::path(localAppData) / L"SmartBluetoothConsole" / L"assets-v1";
+    } else {
+        wchar_t temporary[MAX_PATH]{};
+        GetTempPathW(MAX_PATH, temporary);
+        root = std::filesystem::path(temporary) / L"SmartBluetoothConsole" / L"assets-v1";
+    }
+
+    const std::filesystem::path icon = root / L"icon.png";
+    const std::filesystem::path iconFont = root / L"FontAwesome-Solid.otf";
+    if (extractResource(IDR_APP_ICON_PNG, icon)) embeddedIconPath = icon.u8string();
+    if (extractResource(IDR_ICON_FONT, iconFont)) embeddedIconFontPath = iconFont.u8string();
+}
 
 struct ViewState {
     std::vector<smart::SerialPortInfo> ports;
@@ -287,8 +329,8 @@ std::string authText(smart::AuthState value) {
 }
 
 void label(eui::Ui& ui, const std::string& id, const std::string& value, float w, float h,
-           float size, core::Color color, bool center = false) {
-    ui.text(id).size(w, h).text(value).fontSize(size).lineHeight(size + 5).color(color)
+           float size, core::Color color, bool center = false, int weight = 600) {
+    ui.text(id).size(w, h).text(value).fontSize(size).fontWeight(weight).lineHeight(size + 5).color(color)
         .verticalAlign(core::VerticalAlign::Center)
         .horizontalAlign(center ? core::HorizontalAlign::Center : core::HorizontalAlign::Left).build();
 }
@@ -299,10 +341,10 @@ void metric(eui::Ui& ui, const std::string& id, const std::string& title, const 
         ui.rect(id + ".bg").fill().color(colors.tile).radius(8).border(1, colors.border).build();
         ui.rect(id + ".bar").size(4, 108).color(accent).radius(2).build();
         ui.column(id + ".body").position(18, 10).size(width - 32, 88).gap(2).content([&] {
-            label(ui, id + ".title", title, width - 36, 22, 14, colors.muted);
+            label(ui, id + ".title", title, width - 36, 22, 14, colors.muted, false, 650);
             ui.row(id + ".valueRow").size(width - 32, 52).gap(6).alignItems(core::Align::END).content([&] {
-                label(ui, id + ".value", value, width - 84, 52, 25, colors.text);
-                label(ui, id + ".suffix", suffix, 42, 47, 12, colors.subtle);
+                label(ui, id + ".value", value, width - 84, 52, 25, colors.text, false, 750);
+                label(ui, id + ".suffix", suffix, 42, 47, 12, colors.muted, false, 600);
             }).build();
         }).build();
     }).build();
@@ -314,8 +356,8 @@ void statTile(eui::Ui& ui, const std::string& id, const std::string& title,
         ui.rect(id + ".bg").fill().color(colors.tileSoft).radius(6).build();
         ui.rect(id + ".line").size(3, 48).color(accent).radius(2).build();
         ui.column(id + ".content").position(11, 4).size(width - 16, 40).content([&] {
-            label(ui, id + ".title", title, width - 16, 17, 11, colors.muted);
-            label(ui, id + ".value", std::to_string(value), width - 16, 23, 18, colors.text);
+            label(ui, id + ".title", title, width - 16, 17, 11, colors.muted, false, 650);
+            label(ui, id + ".value", std::to_string(value), width - 16, 23, 18, colors.text, false, 750);
         }).build();
     }).build();
 }
@@ -327,8 +369,8 @@ namespace app {
 const DslAppConfig& dslAppConfig() {
     static DslAppConfig config = DslAppConfig{}.title("智能感知蓝牙串口控制台")
         .pageId("smart-bluetooth").windowSize(1360, 900).background(rgb(244, 246, 248))
-        .fps(60).showDebugStatsInTitle(false).iconPath("assets/icon.png")
-        .fonts("", "assets/Font Awesome 7 Free-Solid-900.otf");
+        .fps(60).showDebugStatsInTitle(false).iconPath(embeddedIconPath.c_str())
+        .fonts("", embeddedIconFontPath.c_str());
     return config;
 }
 
@@ -344,8 +386,8 @@ void compose(eui::Ui& ui, const eui::Screen& screen) {
     ui.column("layout").position(x, 18).size(contentW, screen.height - 30).gap(12).content([&] {
         ui.row("header").size(contentW, 46).alignItems(core::Align::CENTER).content([&] {
             ui.column("headerText").size(contentW - 320, 46).content([&] {
-                label(ui, "title", "智能感知蓝牙串口控制台", contentW - 320, 28, 21, colors.text);
-                label(ui, "subtitle", "蓝牙串口 · MCU 状态监控", contentW - 320, 18, 12, colors.muted);
+                label(ui, "title", "智能感知蓝牙串口控制台", contentW - 320, 28, 21, colors.text, false, 750);
+                label(ui, "subtitle", "蓝牙串口 · MCU 状态监控", contentW - 320, 18, 12, colors.muted, false, 600);
             }).build();
             ui.row("health").size(320, 36).gap(9).alignItems(core::Align::CENTER).justifyContent(core::Align::END).content([&] {
                 components::button(ui, "themeToggle").size(38, 32).text("").icon(state.darkMode ? 0xF185 : 0xF186)
@@ -378,7 +420,7 @@ void compose(eui::Ui& ui, const eui::Screen& screen) {
             }).build();
             ui.text("connectionHint").position(14, 57).size(contentW - 28, 18)
                 .text(state.baudError.empty() ? "波特率可自定义；连接后将自动校验 MCU 协议与 1 秒心跳。" : state.baudError)
-                .fontSize(11).lineHeight(15)
+                .fontSize(11).fontWeight(600).lineHeight(15)
                 .color(state.baudError.empty() ? colors.subtle : rgb(235, 82, 82)).build();
         }).build();
 
@@ -399,11 +441,13 @@ void compose(eui::Ui& ui, const eui::Screen& screen) {
             ui.stack("events").size(leftW, lowerH).content([&] {
                 ui.rect("events.bg").fill().color(colors.panel).radius(8).border(1, colors.border).build();
                 ui.column("events.body").position(18, 14).size(leftW - 36, lowerH - 28).gap(6).content([&] {
-                    label(ui, "events.title", "实时通信记录", leftW - 36, 26, 16, colors.text);
+                    label(ui, "events.title", "实时通信记录", leftW - 36, 26, 16, colors.text, false, 750);
                     for (std::size_t i = 0; i < 8; ++i) {
                         const std::string line = i < state.log.size() ? state.log[i] : (i == 0 ? "等待串口数据..." : "");
                         label(ui, "log." + std::to_string(i), line, leftW - 36, 27, 12,
-                              i == 0 ? (state.darkMode ? rgb(112, 174, 255) : rgb(31, 83, 151)) : colors.muted);
+                              i == 0 ? (state.darkMode ? rgb(164, 207, 255) : rgb(18, 57, 105))
+                                     : (state.darkMode ? rgb(232, 237, 244) : rgb(34, 44, 57)),
+                              false, i == 0 ? 700 : 600);
                     }
                 }).build();
             }).build();
@@ -413,7 +457,7 @@ void compose(eui::Ui& ui, const eui::Screen& screen) {
                 ui.stack("statistics").size(rightW, statsH).content([&] {
                     ui.rect("statistics.bg").fill().color(colors.panel).radius(8).border(1, colors.border).build();
                     ui.row("statistics.header").position(14, 8).size(rightW - 28, 24).alignItems(core::Align::CENTER).content([&] {
-                        label(ui, "statistics.title", "会话统计", rightW - 116, 24, 14, colors.text);
+                        label(ui, "statistics.title", "会话统计", rightW - 116, 24, 14, colors.text, false, 750);
                         components::button(ui, "clearRecords").size(88, 26).text("清空记录").fontSize(11)
                             .theme(colors.controls, false).radius(6).onClick([] { model.clearRecords(); }).build();
                     }).build();
@@ -437,12 +481,12 @@ void compose(eui::Ui& ui, const eui::Screen& screen) {
                 ui.stack("auth").size(rightW, authH).content([&] {
                     ui.rect("auth.bg").fill().color(colors.panel).radius(8).border(1, colors.border).build();
                     ui.column("auth.body").position(18, 12).size(rightW - 36, authH - 24).gap(8).content([&] {
-                    label(ui, "auth.title", "夜间安全验证", rightW - 36, 27, 16, colors.text);
+                    label(ui, "auth.title", "夜间安全验证", rightW - 36, 27, 16, colors.text, false, 750);
                     ui.stack("authStatus").size(rightW - 36, 50).content([&] {
                         const core::Color authColor = state.device.auth == smart::AuthState::Alarm ? red :
                             state.device.auth == smart::AuthState::Granted ? green : blue;
                         ui.rect("authStatus.bg").fill().color(colors.tileSoft).radius(7).build();
-                        label(ui, "authStatus.label", authText(state.device.auth), rightW - 68, 50, 18, authColor, true);
+                        label(ui, "authStatus.label", authText(state.device.auth), rightW - 68, 50, 18, authColor, true, 750);
                     }).build();
                     if (showPassword) {
                         label(ui, "password.label", "输入密码", rightW - 36, 22, 13, colors.muted);
@@ -466,6 +510,7 @@ void compose(eui::Ui& ui, const eui::Screen& screen) {
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     core::platform::repairCurrentWorkingDirectory();
+    prepareEmbeddedAssets();
     if (glfwInit() != GLFW_TRUE) return 1;
     core::render::initializeRenderBackendLoader();
     core::window::Handle window = core::window::createWindow({app::initialWindowWidth(), app::initialWindowHeight(),
