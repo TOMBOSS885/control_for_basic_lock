@@ -1,6 +1,6 @@
 # 智能感知蓝牙串口控制台
 
-这是与 `E:\桌面\String\main.c` 当前串口协议配套的 Windows 上位机，界面使用 EUINEO。
+当前串口协议配套的 Windows 上位机，界面使用 EUINEO。
 
 ## 使用技术
 
